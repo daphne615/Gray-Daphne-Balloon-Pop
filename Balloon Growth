@@ -1,0 +1,146 @@
+using System.Collections;
+using UnityEngine;
+
+[RequireComponent(typeof(Collider2D))]
+public class BalloonGrowth : MonoBehaviour
+{
+    [SerializeField] private float growInterval = 1f;
+    [SerializeField] private float growAmount = 0.1f;
+    [SerializeField] private float maxScale = 3f;
+
+    [SerializeField] private float destroyDelay = 0.1f;
+
+    private GameManager gameManager;
+    private bool isAlive = true; 
+    private Coroutine growthRoutine;
+
+    public GameObject GameOverPanel;
+    public GameObject LevelCompletePanel;
+
+
+    public bool LastLevel = false;
+
+    private void Awake()
+    {
+        gameManager = Object.FindFirstObjectByType<GameManager>();
+    }
+
+    private void OnEnable()
+    {
+        StartGrowth();
+    }
+
+    private void OnDisable()
+    {
+        StopGrowth();
+    }
+
+    public void StartGrowth()
+    {
+        if (growthRoutine != null) return;
+        growthRoutine = StartCoroutine(GrowRoutine());
+    }
+
+    public void StopGrowth()
+    {
+        if (growthRoutine != null)
+        {
+            StopCoroutine(growthRoutine);
+            growthRoutine = null;
+        }
+    }
+
+    private IEnumerator GrowRoutine()
+    {
+        while (isAlive)
+        {
+            yield return new WaitForSeconds(growInterval);
+
+            // grow uniformly
+            transform.localScale += Vector3.one * growAmount;
+
+            // check if balloon reached the maxScale (use x since uniform)
+            if (transform.localScale.x >= maxScale)
+            {
+                isAlive = false;
+                StopGrowth();
+                HandleMaxSizeReached();
+                yield break;
+            }
+        }
+    }
+
+    private void HandleMaxSizeReached()
+    {
+        // Balloon grew too large — trigger game over / restart logic.
+        if (gameManager != null)
+        {
+            GameOverPanel.SetActive(true);
+        }
+        else
+        {
+            Debug.LogWarning("[BalloonGrowth] GameManager not found — cannot restart level.");
+        }
+
+        Destroy(gameObject);
+    }
+
+    private void OnTriggerEnter2D(Collider2D other)
+    {
+        if (!isAlive) return;
+
+        if (other.CompareTag("Pin"))
+        {
+            Pop();
+        }
+    }
+
+    public void Pop()
+    {
+        if (!isAlive) return;
+        isAlive = false;
+        StopGrowth();
+
+        float balloonSize = transform.localScale.x;
+        if (gameManager != null)
+        {
+            gameManager.AddScore(balloonSize);
+
+            if (LastLevel)
+            {
+                if (LevelCompletePanel != null) LevelCompletePanel.SetActive(true);
+
+                // submit cumulative score to HighScoreManager and record rank
+                if (HighScoreManager.Instance != null)
+                {
+                    int finalScore = Mathf.RoundToInt(gameManager.GetScore());
+                    int rank = HighScoreManager.Instance.AddScoreAndGetRank(finalScore);
+                    Debug.Log($"Submitted final score {finalScore}. Rank: {rank}");
+                }
+
+                // optionally delay moving on; GameManager.LoadNextLevelAfterDelay() can be used elsewhere
+            }
+            else
+            {
+                // non-final-level behavior (unchanged)
+            }
+        }
+        else
+        {
+            Debug.LogWarning("[BalloonGrowth] GameManager not found — cannot add score or load next level.");
+        }
+
+        Destroy(gameObject, destroyDelay);
+    }
+
+
+#if UNITY_EDITOR
+    // Visual helper in the editor to show the max scale as a wire sphere centered on object.
+    private void OnDrawGizmosSelected()
+    {
+        Gizmos.color = Color.yellow;
+        // Represent maxScale as a circle in the XY plane (assuming uniform scale).
+        Gizmos.DrawWireSphere(transform.position, maxScale * 0.5f);
+    }
+#endif
+}
