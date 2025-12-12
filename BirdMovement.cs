@@ -45,7 +45,7 @@ public class BirdMovement : MonoBehaviour
             Destroy(other.gameObject);
             Debug.Log("💥 Pin hit a bird!");
             
-            // Optional: restart level if hitting bird kills player
+            //restart level if hitting bird kills player
             GameManager gm = Object.FindFirstObjectByType<GameManager>();
             if (gm != null) gm.RestartLevel();
         }
